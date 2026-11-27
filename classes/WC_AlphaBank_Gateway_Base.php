@@ -30,7 +30,7 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
      * Tags and attributes the redirect form may contain when it is echoed through wp_kses().
      */
     public const FORM_ALLOWED_HTML = array(
-        'form'  => array( 'action' => true, 'method' => true, 'id' => true, 'target' => true, 'accept-charset' => true ),
+        'form'  => array( 'action' => true, 'method' => true, 'id' => true, 'target' => true, 'accept-charset' => true, 'data-alphabank-redirect-message' => true ),
         'input' => array( 'type' => true, 'id' => true, 'name' => true, 'value' => true, 'class' => true ),
         'div'   => array( 'class' => true ),
         'a'     => array( 'class' => true, 'href' => true ),
@@ -192,29 +192,7 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into the plugin's own table; WordPress has no API for it.
         $wpdb->insert( $wpdb->prefix . 'alphabank_transactions', array( 'trans_ticket' => $order_id, 'merchantreference' => $order_id, 'reference' => '', 'timestamp' => current_time( 'mysql', 1 ) ) );
 
-        wc_enqueue_js( '
-            $.blockUI({
-            message: "' . esc_js( __( 'Thank you for your order. We are now redirecting you to Alpha Bank to make payment.', 'woo-alpha-bank-payment-gateway' ) ) . '",
-            baseZ: 99999,
-            overlayCSS:
-            {
-            background: "#fff",
-            opacity: 0.6
-            },
-            css: {
-            padding:        "20px",
-            zindex:         "9999999",
-            textAlign:      "center",
-            color:          "#555",
-            border:         "3px solid #aaa",
-            backgroundColor:"#fff",
-            cursor:         "wait",
-            lineHeight:        "24px",
-            }
-            });
-            jQuery(".payment_buttons").hide();
-            jQuery("#' . esc_js( $form_id ) . '").submit();
-            ' );
+        $this->enqueue_redirect_script();
 
         $_SESSION['order_id'] = $order_id;
         WC()->session->set( 'ab_order_id', $order_id );
@@ -255,7 +233,7 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
         $form_data   = iconv( 'utf-8', 'utf-8//IGNORE', implode( "", $form_data_array ) ) . $form_secret;
         $digest      = $this->calculate_digest( $form_data );
 
-        $html = '<form action="' . esc_url( $post_url ) . '" method="POST" id="' . esc_attr( $form_id ) . '" target="_top" accept-charset="UTF-8">';
+        $html = '<form action="' . esc_url( $post_url ) . '" method="POST" id="' . esc_attr( $form_id ) . '" target="_top" accept-charset="UTF-8" data-alphabank-redirect-message="' . esc_attr__( 'Thank you for your order. We are now redirecting you to Alpha Bank to make payment.', 'woo-alpha-bank-payment-gateway' ) . '">';
 
         foreach ( $form_data_array as $key => $value ) {
             $html  .= '<input type="hidden" id="' . esc_attr( $key ) . '" name="' . esc_attr( $key ) . '" value="' . esc_attr( iconv( 'utf-8', 'utf-8//IGNORE', (string) $value ) ) . '"/>';
@@ -269,6 +247,25 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
         $html  .= '</form>';
 
         return $html;
+    }
+
+    /**
+     * Load the script that shows the redirect overlay and submits the bank form.
+     *
+     * Called while the order-pay page renders, so WordPress prints it in the footer.
+     *
+     * @return void
+     */
+    protected function enqueue_redirect_script() {
+        $blockui = wp_script_is( 'wc-jquery-blockui', 'registered' ) ? 'wc-jquery-blockui' : 'jquery-blockui';
+
+        wp_enqueue_script(
+            'alphabank-redirect-to-bank',
+            plugins_url( 'assets/js/redirect-to-bank.js', dirname( __FILE__ ) ),
+            array( 'jquery', $blockui ),
+            Application::VERSION,
+            true
+        );
     }
 
     /**

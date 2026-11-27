@@ -10,7 +10,7 @@
   Author URI: https://www.papaki.com
   License: GPL-3.0+
   License URI: http://www.gnu.org/licenses/gpl-3.0.txt
-  WC tested up to: 11.2.1
+  WC tested up to: 11.3.1
   Text Domain: woo-alpha-bank-payment-gateway
   Domain Path: /languages
 */

@@ -2,10 +2,10 @@
 Contributors: enartia,georgekapsalakis,ggeorgopoulos,akatopodis
 Author URI: https://www.papaki.com
 Tags: ecommerce, woocommerce, payment gateway, alphabank, alpha
-Tested up to: 7.1
+Tested up to: 7.2
 Requires at least: 6.4
 Stable tag: 2.2.2
-WC tested up to: 11.2.1
+WC tested up to: 11.3.1
 License: GPLv3 or later
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 Requires PHP: 7.4
@@ -49,6 +49,8 @@ In order to enable MasterPass you should go to Woocommerce Payment methods and e
 = 2.2.2 =
 * Fix: the order-received page no longer gives an error (HTTP 500) for an unknown order number.
 * The number of installments follows the configured maximum for the order amount.
+* Tested with WordPress 7.2 and WooCommerce 11.3.1.
+* The redirect to the bank loads from a script file instead of the deprecated wc_enqueue_js().
 
 = 2.2.1 =
 Security: bank responses are now rejected unless signed with the configured secret and matching the order's gateway, amount and currency.
