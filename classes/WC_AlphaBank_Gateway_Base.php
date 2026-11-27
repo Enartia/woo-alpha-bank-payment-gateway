@@ -257,12 +257,19 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
      * @return void
      */
     protected function enqueue_redirect_script() {
-        $blockui = wp_script_is( 'wc-jquery-blockui', 'registered' ) ? 'wc-jquery-blockui' : 'jquery-blockui';
+        // The overlay is optional: the script submits the form without blockUI, so it must still load when neither handle is registered.
+        $deps = array( 'jquery' );
+        foreach ( array( 'wc-jquery-blockui', 'jquery-blockui' ) as $blockui ) {
+            if ( wp_script_is( $blockui, 'registered' ) ) {
+                $deps[] = $blockui;
+                break;
+            }
+        }
 
         wp_enqueue_script(
             'alphabank-redirect-to-bank',
             plugins_url( 'assets/js/redirect-to-bank.js', dirname( __FILE__ ) ),
-            array( 'jquery', $blockui ),
+            $deps,
             Application::VERSION,
             true
         );
