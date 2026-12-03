@@ -3,14 +3,14 @@
   Plugin Name: Payment Gateway – Nexi Alpha Bank for WooCommerce
   Plugin URI: https://www.papaki.com
   Description: Payment Gateway – Nexi Alpha Bank for WooCommerce allows you to accept payment through various channels such as IRIS and Cards like,American Express, Visa, Mastercard, Maestro, Diners Club On your Woocommerce Powered Site.
-  Version: 2.2.1
+  Version: 2.2.2
   Requires at least: 6.4
   Requires PHP: 7.4
   Author: Papaki
   Author URI: https://www.papaki.com
   License: GPL-3.0+
   License URI: http://www.gnu.org/licenses/gpl-3.0.txt
-  WC tested up to: 11.2.1
+  WC tested up to: 11.3.1
   Text Domain: woo-alpha-bank-payment-gateway
   Domain Path: /languages
 */

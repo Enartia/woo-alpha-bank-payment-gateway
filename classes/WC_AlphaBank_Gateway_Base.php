@@ -30,7 +30,7 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
      * Tags and attributes the redirect form may contain when it is echoed through wp_kses().
      */
     public const FORM_ALLOWED_HTML = array(
-        'form'  => array( 'action' => true, 'method' => true, 'id' => true, 'target' => true, 'accept-charset' => true ),
+        'form'  => array( 'action' => true, 'method' => true, 'id' => true, 'target' => true, 'accept-charset' => true, 'data-alphabank-redirect-message' => true ),
         'input' => array( 'type' => true, 'id' => true, 'name' => true, 'value' => true, 'class' => true ),
         'div'   => array( 'class' => true ),
         'a'     => array( 'class' => true, 'href' => true ),
@@ -138,25 +138,7 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
             echo wp_kses_post( wpautop( wptexturize( $description ) ) );
         }
 
-        $max_installments       = $this->ab_installments;
-        $installments_variation = $this->ab_installments_variation;
-
-        if ( ! empty( $installments_variation ) ) {
-            $max_installments   = 1; // initialize the max installments
-            $installments_split = explode( ',', $installments_variation );
-            foreach ($installments_split as $value) {
-                $installment = explode( ':', $value );
-                if ( ( is_array( $installment ) && count( $installment ) !== 2 ) ||
-                    ( ! is_numeric( $installment[0] ) || ! is_numeric( $installment[1] ) ) ) {
-                    // not valid rule for installments
-                    continue;
-                }
-
-                if ( $amount >= ( $installment[0] ) ) {
-                    $max_installments = $installment[1];
-                }
-            }
-        }
+        $max_installments = $this->get_max_installments( $amount );
 
         if ( $max_installments > 1 ) {
             $field_id     = esc_attr( $this->id ) . '-card-doseis';
@@ -201,10 +183,8 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
 
         $order = new \WC_Order( $order_id );
 
-        $installments = $order->get_meta( '_doseis' );
-        if ( $installments === '' ) {
-            $installments = 1;
-        }
+        // Capped again here, in case the stored count did not come through process_payment().
+        $installments = min( max( 1, (int) $order->get_meta( '_doseis' ) ), $this->get_max_installments( $order->get_total() ) );
 
         $country    = $order->get_billing_country();
         $state_code = $order->get_billing_state();
@@ -212,29 +192,7 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into the plugin's own table; WordPress has no API for it.
         $wpdb->insert( $wpdb->prefix . 'alphabank_transactions', array( 'trans_ticket' => $order_id, 'merchantreference' => $order_id, 'reference' => '', 'timestamp' => current_time( 'mysql', 1 ) ) );
 
-        wc_enqueue_js( '
-            $.blockUI({
-            message: "' . esc_js( __( 'Thank you for your order. We are now redirecting you to Alpha Bank to make payment.', 'woo-alpha-bank-payment-gateway' ) ) . '",
-            baseZ: 99999,
-            overlayCSS:
-            {
-            background: "#fff",
-            opacity: 0.6
-            },
-            css: {
-            padding:        "20px",
-            zindex:         "9999999",
-            textAlign:      "center",
-            color:          "#555",
-            border:         "3px solid #aaa",
-            backgroundColor:"#fff",
-            cursor:         "wait",
-            lineHeight:        "24px",
-            }
-            });
-            jQuery(".payment_buttons").hide();
-            jQuery("#' . esc_js( $form_id ) . '").submit();
-            ' );
+        $this->enqueue_redirect_script();
 
         $_SESSION['order_id'] = $order_id;
         WC()->session->set( 'ab_order_id', $order_id );
@@ -275,7 +233,7 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
         $form_data   = iconv( 'utf-8', 'utf-8//IGNORE', implode( "", $form_data_array ) ) . $form_secret;
         $digest      = $this->calculate_digest( $form_data );
 
-        $html = '<form action="' . esc_url( $post_url ) . '" method="POST" id="' . esc_attr( $form_id ) . '" target="_top" accept-charset="UTF-8">';
+        $html = '<form action="' . esc_url( $post_url ) . '" method="POST" id="' . esc_attr( $form_id ) . '" target="_top" accept-charset="UTF-8" data-alphabank-redirect-message="' . esc_attr__( 'Thank you for your order. We are now redirecting you to Alpha Bank to make payment.', 'woo-alpha-bank-payment-gateway' ) . '">';
 
         foreach ( $form_data_array as $key => $value ) {
             $html  .= '<input type="hidden" id="' . esc_attr( $key ) . '" name="' . esc_attr( $key ) . '" value="' . esc_attr( iconv( 'utf-8', 'utf-8//IGNORE', (string) $value ) ) . '"/>';
@@ -292,11 +250,67 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
     }
 
     /**
+     * Load the script that shows the redirect overlay and submits the bank form.
+     *
+     * Called while the order-pay page renders, so WordPress prints it in the footer.
+     *
+     * @return void
+     */
+    protected function enqueue_redirect_script() {
+        // The overlay is optional. Queue blockUI by handle name instead of making it a dependency: a dependency that cannot resolve
+        // makes WordPress drop this script, which must always run to submit the form. A queued handle that cannot resolve drops
+        // only itself, and WordPress queues it as soon as it is registered, which on a block theme is after this method runs.
+        wp_enqueue_script( 'wc-jquery-blockui' );
+
+        wp_enqueue_script(
+            'alphabank-redirect-to-bank',
+            plugins_url( 'assets/js/redirect-to-bank.js', dirname( __FILE__ ) ),
+            array( 'jquery' ),
+            Application::VERSION,
+            true
+        );
+    }
+
+    /**
      * @param string $input
      * @return string
      */
     protected function calculate_digest( $input ) {
         return base64_encode( hash( 'sha256', ( $input ), true ) );
+    }
+
+    /**
+     * Highest number of installments the merchant allows for an order or cart of this amount.
+     *
+     * With "ab_installments_variation" filled ("80:2, 160:4"), the rule with the highest minimum the amount
+     * reaches applies and "ab_installments" is ignored, as the settings page describes. A later rule with a
+     * higher minimum may lower the count ("80:12, 160:4" allows 4 from 160). On equal minimums the last rule
+     * wins, as before 2.2.2. An empty value or "0" means no rules. Checkout shows this many options, and
+     * process_payment() and the bank form cap a posted or stored count to it.
+     *
+     * @param float|string $amount Order or cart total.
+     * @return int Between 1 and 24.
+     */
+    public function get_max_installments( $amount ) {
+        $max = (int) $this->ab_installments;
+
+        if ( ! empty( $this->ab_installments_variation ) ) {
+            $max       = 1;
+            $threshold = null;
+            foreach ( explode( ',', $this->ab_installments_variation ) as $rule ) {
+                $parts = array_map( 'trim', explode( ':', $rule ) );
+                if ( count( $parts ) !== 2 || ! is_numeric( $parts[0] ) || ! is_numeric( $parts[1] ) ) {
+                    continue;
+                }
+                $minimum = (float) $parts[0];
+                if ( (float) $amount >= $minimum && ( null === $threshold || $minimum >= $threshold ) ) {
+                    $threshold = $minimum;
+                    $max       = (int) $parts[1];
+                }
+            }
+        }
+
+        return min( 24, max( 1, $max ) );
     }
 
     /**
@@ -309,7 +323,7 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
         $doseis     = isset( $_POST[ $doseis_key ] ) ? absint( wp_unslash( $_POST[ $doseis_key ] ) ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verifies the checkout or Store API nonce before it calls process_payment().
 
         if ( $doseis > 0 ) {
-            $this->generic_add_meta( $order_id, '_doseis', $doseis );
+            $this->generic_add_meta( $order_id, '_doseis', min( $doseis, $this->get_max_installments( $order->get_total() ) ) );
         }
 
         return array(
@@ -476,7 +490,8 @@ class WC_AlphaBank_Gateway_Base extends \WC_Payment_Gateway {
         }
 
         $order = wc_get_order( absint( $matches[1] ) );
-        if ( ! $order || ! in_array( $order->get_payment_method(), static::OWN_PAYMENT_METHODS, true ) ) {
+        // A refund ID gives a WC_Order_Refund, which has no get_payment_method().
+        if ( ! $order instanceof \WC_Order || ! in_array( $order->get_payment_method(), static::OWN_PAYMENT_METHODS, true ) ) {
             $this->safe_log( 'Alpha Bank: response rejected, order not found or not paid with Alpha Bank' );
             return false;
         }
