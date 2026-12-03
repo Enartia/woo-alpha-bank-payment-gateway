@@ -47,7 +47,7 @@ In order to enable MasterPass you should go to Woocommerce Payment methods and e
 == Changelog ==
 
 = 2.2.2 =
-* Fix: the order-received page no longer gives an error (HTTP 500) for an unknown order number.
+* Fix: the order-received page no longer gives an error (HTTP 500) for an unknown order number or a refund number.
 * The number of installments follows the configured maximum for the order amount.
 * Tested with WordPress 7.2 and WooCommerce 11.3.1.
 * The redirect to the bank loads from a script file instead of the deprecated wc_enqueue_js().
