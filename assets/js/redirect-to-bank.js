@@ -28,7 +28,8 @@
 			} );
 		}
 
-		$( '.payment_buttons' ).hide();
+		// Only the fallback buttons inside this plugin's own form, not elements of other plugins or the theme.
+		$form.find( '.payment_buttons' ).hide();
 		$form.trigger( 'submit' );
 	} );
 }( jQuery ) );
